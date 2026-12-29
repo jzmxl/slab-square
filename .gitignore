@@ -4,3 +4,4 @@ ios/build
 ios/sim
 out
 .DS_Store
+ios/test.log
