@@ -7,6 +7,7 @@ struct NottsNewsApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        Demo.begin()
         URLCache.shared = URLCache(memoryCapacity: 40_000_000, diskCapacity: 250_000_000)
         UNUserNotificationCenter.current().delegate = Alerts.shared
     }
@@ -46,6 +47,7 @@ struct RootView: View {
             PuzzlesView().tabItem { Label("Puzzles", systemImage: "puzzlepiece") }.tag(4)
         }
         .environment(\.growSpace, space)
+        .onAppear { Demo.noteLaunch() }
         .fullScreenCover(item: $store.opened) { item in
             ArticleView(story: item.story)
                 .environmentObject(store)

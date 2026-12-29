@@ -12,8 +12,10 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     if store.stories.isEmpty { empty } else {
-                        LeadPager(stories: store.lead)
-                        catchUp
+                        if Demo.page != "lower" {
+                            LeadPager(stories: store.lead)
+                            catchUp
+                        }
                         ForEach(store.parts) { part in
                             PartHeader(title: part.id, all: part.all.count > part.stories.count ? part.all : [])
                             Mosaic(stories: part.stories, place: part.id)

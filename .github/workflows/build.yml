@@ -45,6 +45,14 @@ jobs:
       - name: Take pictures with sample stories
         run: |
           xcrun simctl install "$SIM" ios/sim/Build/Products/Debug-iphonesimulator/NottsNews.app
+          B=uk.co.jzmxl.slabsquare
+          for n in 1 2 3; do
+            xcrun simctl terminate "$SIM" $B || true
+            if [ $n = 2 ]; then xcrun simctl uninstall "$SIM" $B; xcrun simctl install "$SIM" ios/sim/Build/Products/Debug-iphonesimulator/NottsNews.app; fi
+            rm -f /tmp/launch.txt; S=$(date +%s); xcrun simctl launch "$SIM" $B -demo YES -tab 0
+            for i in $(seq 1 60); do [ -f /tmp/launch.txt ] && break; sleep 1; done
+            echo "::notice title=Launch $n::$(cat /tmp/launch.txt 2>/dev/null || echo 'no screen after 60s'), $(( $(date +%s) - S ))s since tapping"
+          done
           for t in 0 1 2 3 4; do
             xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
             xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab $t; sleep 8
@@ -53,7 +61,7 @@ jobs:
           xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
           xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab 0 -open YES; sleep 9
           xcrun simctl io "$SIM" screenshot out/article.png
-          for p in catchup map welcome; do
+          for p in catchup map welcome lower; do
             xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
             xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab 0 -page $p; sleep 12
             xcrun simctl io "$SIM" screenshot out/$p.png

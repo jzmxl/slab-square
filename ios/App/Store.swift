@@ -284,6 +284,17 @@ enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
     static let page = isOn ? UserDefaults.standard.string(forKey: "page") ?? "" : ""
     static let opensStory = isOn && UserDefaults.standard.bool(forKey: "open")
+    private static let began = Date()
+    static func begin() { _ = began }
+    /// Test runs only: records when the first screen appeared and when the main thread was next free.
+    static func noteLaunch() {
+        guard isOn else { return }
+        let shown = Date().timeIntervalSince(began)
+        DispatchQueue.main.async {
+            let free = Date().timeIntervalSince(began)
+            try? String(format: "first screen %.2fs, ready %.2fs", shown, free).write(toFile: "/tmp/launch.txt", atomically: true, encoding: .utf8)
+        }
+    }
     static let startTab = max(0, min(4, UserDefaults.standard.integer(forKey: "tab")))
 
     private static func make(_ number: Int, _ title: String, _ summary: String, _ minutes: Double, others: Int = 0, photo: Bool = true, full: Bool = false) -> Story {
