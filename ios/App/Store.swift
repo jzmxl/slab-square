@@ -20,8 +20,13 @@ struct Choices: Codable, Equatable {
     var added: [Feed] = []
     var follow: [String] = []
     var alerts = false
+    /// Sources whose stories stay as summaries, by name.
+    var summaryOnly: Set<String> = []
+    /// Feeds a publisher has given the person, by source name.
+    var access: [String: Access] = [:]
 
     init(areas: Set<String> = [], topics: Set<String> = []) {
+        off = Set(Feed.builtIn.filter { !$0.startsOn }.map(\.url))
         self.areas = areas
         self.topics = topics
     }
@@ -36,6 +41,8 @@ struct Choices: Codable, Equatable {
         added = try box.decodeIfPresent([Feed].self, forKey: .added) ?? []
         follow = try box.decodeIfPresent([String].self, forKey: .follow) ?? []
         alerts = try box.decodeIfPresent(Bool.self, forKey: .alerts) ?? false
+        summaryOnly = try box.decodeIfPresent(Set<String>.self, forKey: .summaryOnly) ?? []
+        access = try box.decodeIfPresent([String: Access].self, forKey: .access) ?? [:]
     }
 
     var interests: [Interest] {
@@ -89,6 +96,12 @@ final class Store: ObservableObject {
     init() {
         if Demo.isOn { loadDemo(); return }
         choices = kept("choices") ?? Choices()
+        if !UserDefaults.standard.bool(forKey: "postOnly") {
+            // Once only: updating from an older version switches to the Post alone. Added feeds are left on.
+            choices.off.formUnion(Feed.builtIn.filter { !$0.startsOn }.map(\.url))
+            keep(choices, "choices")
+            UserDefaults.standard.set(true, forKey: "postOnly")
+        }
         saved = kept("saved") ?? []
         read = kept("read") ?? []
         weather = kept("weather")
@@ -111,7 +124,13 @@ final class Store: ObservableObject {
         var worked = false
         await withTaskGroup(of: (Feed, Data?).self) { group in
             for feed in wanted {
-                group.addTask { (feed, try? await Fetch.data(feed.url)) }
+                let access = feed.kind == .news ? choices.access[feed.source] : nil
+                let key = access == nil ? "" : Keys.read(feed.source)
+                group.addTask {
+                    // If the publisher's own feed fails, the public one still brings the headlines.
+                    if let access, let data = try? await Fetch.licensed(access, key: key), !FeedParser.stories(data, source: "").isEmpty { return (feed, data) }
+                    return (feed, try? await Fetch.data(feed.url))
+                }
             }
             for await (feed, data) in group {
                 guard let data else { status[feed.url] = .failed; continue }
@@ -120,8 +139,7 @@ final class Store: ObservableObject {
                     status[feed.url] = found.isEmpty ? .failed : .working(found.count)
                     if !found.isEmpty { cache.events = found; worked = true }
                 } else {
-                    let source = feed.name.components(separatedBy: ", Forest")[0]
-                    let found = FeedParser.stories(data, source: source)
+                    let found = FeedParser.stories(data, source: feed.source)
                     status[feed.url] = found.isEmpty ? .failed : .working(found.count)
                     if !found.isEmpty { cache.raw[feed.url] = found; worked = true }
                 }
@@ -234,6 +252,38 @@ final class Store: ObservableObject {
         } else {
             reading = Page(url: link)
         }
+    }
+
+    var sourceNames: [String] {
+        var seen = Set<String>()
+        return feeds.filter { $0.kind != .events }.map(\.source).filter { seen.insert($0).inserted }
+    }
+
+    func fullCount(_ source: String) -> Int {
+        var seen = Set<String>()
+        return feeds.filter { $0.source == source }.flatMap { cache.raw[$0.url] ?? [] }.filter { $0.body != nil && seen.insert($0.id).inserted }.count
+    }
+
+    func setAccess(_ access: Access, key: String, for source: String) async -> (ok: Bool, text: String) {
+        guard !access.address.isEmpty else { return (false, "Enter the feed address the publisher gave you.") }
+        do {
+            let found = FeedParser.stories(try await Fetch.licensed(access, key: key), source: source)
+            guard !found.isEmpty else { return (false, "It loaded, but it isn't an RSS feed this app can read. Ask the publisher which format it is.") }
+            Keys.save(key, for: source)
+            choices.access[source] = access
+            await refresh()
+            let full = found.filter { $0.body != nil }.count
+            return (true, "Saved. \(found.count) stories, \(full) with the full article.")
+        } catch Fetch.Problem.address { return (false, "The address needs to start with https.")
+        } catch Fetch.Problem.refused { return (false, "The publisher's server refused the key. Check the key and header name.")
+        } catch Fetch.Problem.server(let code) { return (false, "The publisher's server answered with error \(code).")
+        } catch { return (false, "It didn't load. Check the address and your connection.") }
+    }
+
+    func removeAccess(_ source: String) {
+        Keys.save("", for: source)
+        choices.access[source] = nil
+        Task { await refresh() }
     }
 
     func isSaved(_ story: Story) -> Bool { saved.contains { $0.id == story.id } }

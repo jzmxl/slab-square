@@ -42,6 +42,27 @@ final class ExtrasTests: XCTestCase {
         for area in Newsroom.areas { XCTAssertNotNil(MapSpots.all[area.name], area.name) }
     }
 
+    func testArticleBlocksKeepStructureAndDropClutter() {
+        let html = "<h2>First steps</h2><p>One &amp; two</p><script>bad()</script><aside>Sign up now</aside><figure><img src='https://e.com/a-300x200.jpg'><figcaption>A tram</figcaption></figure><blockquote><p>Well said</p></blockquote><ul><li>Point</li></ul><img src='https://e.com/dot.gif' width='1' height='1'>"
+        XCTAssertEqual(ArticleReader.blocks(html), [Block(kind: .heading, text: "First steps"), Block(kind: .paragraph, text: "One & two"),
+                                                    Block(kind: .image, text: "A tram", image: "https://e.com/a-300x200.jpg"),
+                                                    Block(kind: .quote, text: "Well said"), Block(kind: .item, text: "Point")])
+        XCTAssertTrue(ArticleReader.same("https://e.com/a-300x200.jpg?x=1", "https://e.com/a.jpg"))
+    }
+
+    func testReadsAuthorAndUpdatedTimeFromFeed() {
+        let long = String(repeating: "A full sentence about the park. ", count: 10)
+        let data = Data("<rss xmlns:dc='d' xmlns:atom='a' xmlns:content='c'><channel><item><title>T</title><link>https://e.com/1</link><dc:creator>Sam Writer</dc:creator><pubDate>Mon, 28 Dec 2026 10:00:00 +0000</pubDate><atom:updated>2026-12-28T12:00:00Z</atom:updated><content:encoded><![CDATA[<p>\(long)</p><p>\(long)</p>]]></content:encoded></item></channel></rss>".utf8)
+        let story = FeedParser.stories(data, source: "One").first
+        XCTAssertEqual(story?.author, "Sam Writer")
+        XCTAssertEqual(story?.updated.map { $0.timeIntervalSince(story!.date) }, 7200)
+        XCTAssertEqual(story?.blocks?.count, 2)
+    }
+
+    func testOnlyThePostAndEventsStartOn() {
+        XCTAssertEqual(Set(Feed.builtIn.filter(\.startsOn).map(\.source)), ["Nottinghamshire Live", "Visit Nottinghamshire"])
+    }
+
     /// Only runs when the build asks for it. Records counts, never headlines.
     func testLiveSources() async throws {
         guard ProcessInfo.processInfo.environment["LIVE"] == "1" else { throw XCTSkip("Live check not requested") }
@@ -56,7 +77,7 @@ final class ExtrasTests: XCTestCase {
                 if link != nil { pictures += 1 }
             }
             let areas = Newsroom.byArea(stories).count
-            lines.append("\(feed.name): \(stories.count) stories, \(stories.filter { $0.body != nil }.count) with full text, \(pictures) of \(min(8, stories.count)) checked have pictures, \(areas) areas on the map")
+            lines.append("\(feed.name): \(stories.count) stories, \(stories.filter { $0.body != nil }.count) with full text, \(stories.filter { $0.blocks?.contains { $0.kind == .image } == true }.count) with photos inside, \(stories.filter { $0.author != nil }.count) with an author, \(pictures) of \(min(8, stories.count)) checked have pictures, \(areas) areas on the map")
         }
         for feed in Feed.builtIn where feed.kind == .events {
             let events = (try? await Fetch.data(feed.url)).map { FeedParser.events($0) } ?? []

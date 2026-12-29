@@ -192,6 +192,7 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    NavigationLink { FullArticlesPage() } label: { Label("Full articles and publisher access", systemImage: "doc.text") }
                 } header: { Text("Sources") }
                 Section {
                     TextField("Name", text: $name)

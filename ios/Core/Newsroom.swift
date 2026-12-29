@@ -73,7 +73,7 @@ enum Newsroom {
     /// Joins the same story from different sources. The newest version leads.
     static func group(_ stories: [Story]) -> [Story] {
         var seen = Set<String>()
-        let ordered = stories.sorted { ($0.date, $0.link) > ($1.date, $1.link) }.filter { seen.insert($0.link).inserted }
+        let ordered = stories.sorted { ($0.date, $0.blocks == nil ? 0 : 1, $0.link) > ($1.date, $1.blocks == nil ? 0 : 1, $1.link) }.filter { seen.insert($0.link).inserted }
         var out: [Story] = []
         var words: [Set<String>] = []
         for story in ordered {

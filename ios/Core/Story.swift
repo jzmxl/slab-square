@@ -17,6 +17,9 @@ struct Story: Codable, Identifiable, Hashable {
     var others: [OtherSource] = []
     /// Only set when the publisher puts the whole article in its feed.
     var body: [String]? = nil
+    var blocks: [Block]? = nil
+    var author: String? = nil
+    var updated: Date? = nil
 
     var url: URL? { SafeLink.web(link) }
     var searchText: String { title + " " + summary + " " + tags.joined(separator: " ") }
@@ -67,6 +70,11 @@ struct Feed: Codable, Identifiable, Hashable {
     let name: String
     let url: String
     let kind: Kind
+
+    /// The name shown on stories. A publisher's Forest feed shares its name.
+    var source: String { name.components(separatedBy: ", Forest")[0] }
+    /// Only the Post, plus events for What's on, until the person turns others on.
+    var startsOn: Bool { kind == .events || source == "Nottinghamshire Live" }
 
     static let builtIn: [Feed] = [
         Feed(name: "Nottinghamshire Live", url: "https://www.nottinghampost.com/?service=rss", kind: .news),

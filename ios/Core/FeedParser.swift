@@ -4,7 +4,7 @@ import Foundation
 final class FeedParser: NSObject, XMLParserDelegate {
     struct Item {
         var title = "", link = "", summary = "", body = "", date = ""
-        var start = "", end = "", venue = ""
+        var start = "", end = "", venue = "", author = "", updated = ""
         var image: String?
         var imageWidth = -1
         var tags: [String] = []
@@ -27,14 +27,20 @@ final class FeedParser: NSObject, XMLParserDelegate {
         parse(data).compactMap { item in
             let title = Clean.text(item.title)
             guard !title.isEmpty, SafeLink.web(item.link) != nil, let date = Dates.feed(item.date) else { return nil }
+            let picture = item.image ?? Clean.firstImage(item.summary) ?? Clean.firstImage(item.body)
+            let blocks = ArticleReader.full(item.body, summary: item.summary, lead: picture)
+            let author = Clean.text(item.author)
             return Story(title: title,
                          summary: Clean.summary(item.summary),
                          link: item.link.trimmingCharacters(in: .whitespacesAndNewlines),
-                         image: item.image ?? Clean.firstImage(item.summary) ?? Clean.firstImage(item.body),
+                         image: picture,
                          date: min(date, now),
                          source: source,
                          tags: item.tags,
-                         body: Clean.article(item.body, summary: item.summary))
+                         body: blocks?.filter { $0.kind != .image }.map(\.text),
+                         blocks: blocks,
+                         author: author.isEmpty ? nil : author,
+                         updated: Dates.feed(item.updated))
         }
     }
 
@@ -93,6 +99,8 @@ final class FeedParser: NSObject, XMLParserDelegate {
         case "category":
             let tag = Clean.text(text)
             if !tag.isEmpty { current?.tags.append(tag) }
+        case "dc:creator", "author": current?.author = text
+        case "atom:updated", "dcterms:modified", "updated": current?.updated = text
         case "xCal:start": current?.start = text
         case "xCal:end": current?.end = text
         case "xCal:location": current?.venue = text
@@ -133,6 +141,7 @@ enum Dates {
         return nil
     }
 
+    static func stamp(_ date: Date) -> String { formatter("d MMM yyyy, HH:mm").string(from: date) }
     static func day(_ date: Date) -> String { formatter("EEE d MMM").string(from: date) }
 }
 
@@ -176,18 +185,6 @@ enum Clean {
         }
         return out.replacingOccurrences(of: "\\s*\\[(…|\\.\\.\\.)\\]", with: "…", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// The article's paragraphs, or nothing when the feed only carries an extract.
-    static func article(_ html: String, summary short: String) -> [String]? {
-        guard !html.isEmpty else { return nil }
-        let bare = html.replacingOccurrences(of: "(?is)<(script|style|figure|iframe)[^>]*>.*?</\\1>", with: "", options: .regularExpression)
-        let marked = bare.replacingOccurrences(of: "(?i)</(p|li|h[1-6]|div|blockquote)>|<br\\s*/?>", with: "\u{1}", options: .regularExpression)
-        let parts = marked.components(separatedBy: "\u{1}").map(summary).filter { !$0.isEmpty }
-        let length = parts.reduce(0) { $0 + $1.count }
-        guard parts.count > 1, length > 400, length > summary(short).count * 3 / 2,
-              parts.last?.hasSuffix("…") == false else { return nil }
-        return parts
     }
 
     static func firstImage(_ html: String) -> String? {

@@ -28,11 +28,11 @@ final class CoreTests: XCTestCase {
 
     func testFullArticleOnlyWhenTheFeedCarriesIt() {
         let long = String(repeating: "A full sentence about the park. ", count: 10)
-        let parts = Clean.article("<figure>Caption</figure><p>\(long)</p><p>\(long)</p><p>The post Park appeared first on Example.</p>", summary: "Short")
+        let parts = ArticleReader.full("<figure>Caption</figure><p>\(long)</p><p>\(long)</p><p>The post Park appeared first on Example.</p>", summary: "Short", lead: nil)
         XCTAssertEqual(parts?.count, 2)
-        XCTAssertEqual(parts?.first?.contains("Caption"), false)
-        XCTAssertNil(Clean.article("<p>Only an extract</p>", summary: "Only an extract"))
-        XCTAssertNil(Clean.article("", summary: "Short"))
+        XCTAssertEqual(parts?.first?.text.contains("Caption"), false)
+        XCTAssertNil(ArticleReader.full("<p>Only an extract</p>", summary: "Only an extract", lead: nil))
+        XCTAssertNil(ArticleReader.full("", summary: "Short", lead: nil))
     }
 
     func testLabelsAndRelatedStories() {

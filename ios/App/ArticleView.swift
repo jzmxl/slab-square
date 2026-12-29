@@ -50,6 +50,11 @@ struct ArticleView: View {
     private var story: Story { trail[trail.count - 1] }
     private var topic: Topic { Topic.of(story) }
     private var bodySize: CGFloat { [16, 18, 21, 25][max(0, min(3, textSize))] }
+    /// The article itself, unless this source is set to summaries.
+    private var full: [Block]? {
+        guard !store.choices.summaryOnly.contains(story.source), let text = story.body else { return nil }
+        return story.blocks ?? text.map { Block(kind: .paragraph, text: $0) }
+    }
     private var minutes: Int { max(1, (story.body ?? []).joined(separator: " ").split(separator: " ").count / 220) }
 
     var body: some View {
@@ -72,10 +77,12 @@ struct ArticleView: View {
                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     Text(details).font(.subheadline).foregroundColor(Theme.soft)
                     actions
-                    if let paragraphs = story.body {
-                        ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, text in
-                            Text(text).font(.system(size: bodySize, weight: index == 0 ? .medium : .regular))
+                    if let full {
+                        if !story.summary.isEmpty, full.first?.text.hasPrefix(String(story.summary.prefix(40))) != true {
+                            Text(story.summary).font(.system(size: bodySize + 1, weight: .semibold))
                         }
+                        ForEach(Array(full.enumerated()), id: \.offset) { _, block in BlockView(block: block, size: bodySize, colour: topic.fill) }
+                        Text("From \(story.source)").font(.footnote).foregroundColor(Theme.soft).padding(.top, 8)
                         Button { read(story.link) } label: { Label("See the original at \(story.source)", systemImage: "arrow.up.right").foregroundColor(Theme.accent).frame(minHeight: 44) }
                     } else {
                         if !story.summary.isEmpty { Text(story.summary).font(.system(size: bodySize + 1, weight: .medium)) }
@@ -126,8 +133,11 @@ struct ArticleView: View {
     }
 
     private var details: String {
-        let time = "\(story.source), \(Age.long(story.date))"
-        return story.body == nil ? time : "\(time), \(minutes) min read"
+        var parts = [story.author.map { $0 == story.source ? story.source : "By \($0), \(story.source)" } ?? story.source]
+        parts.append("Published \(Dates.stamp(story.date))")
+        if let updated = story.updated, updated.timeIntervalSince(story.date) > 60 { parts.append("Updated \(Dates.stamp(updated))") }
+        if full != nil { parts.append("\(minutes) min read") }
+        return parts.joined(separator: "\n")
     }
 
     private var actions: some View {
@@ -205,5 +215,61 @@ struct ArticleView: View {
     private func goBack() {
         voice.stop()
         if trail.count > 1 { withAnimation(.easeOut(duration: 0.25)) { _ = trail.removeLast() } } else { dismiss() }
+    }
+}
+
+struct BlockView: View {
+    let block: Block
+    let size: CGFloat
+    let colour: Color
+    var body: some View {
+        switch block.kind {
+        case .paragraph: Text(block.text).font(.system(size: size))
+        case .heading: Text(block.text).font(.system(size: size + 5, weight: .bold, design: .rounded)).padding(.top, 8).accessibilityAddTraits(.isHeader)
+        case .item:
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Slab(cut: 3).fill(colour).frame(width: 9, height: 9).accessibilityHidden(true)
+                Text(block.text).font(.system(size: size))
+            }
+        case .quote:
+            Text(block.text).font(.system(size: size + 2, weight: .medium)).padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading).background(Theme.card, in: Slab())
+        case .image: if let link = block.image { InlinePhoto(link: link, caption: block.text) }
+        }
+    }
+}
+
+/// A photo inside an article. Leaves no gap if it can't be loaded.
+struct InlinePhoto: View {
+    let link: String
+    let caption: String
+    @State private var image: UIImage?
+    @State private var failed = false
+    var body: some View {
+        if !failed {
+            VStack(alignment: .leading, spacing: 8) {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFit().clipShape(Slab()).accessibilityLabel(caption.isEmpty ? "Photo" : caption)
+                } else { Skeleton().frame(height: 210).clipShape(Slab()) }
+                if !caption.isEmpty { Text(caption).font(.footnote).foregroundColor(Theme.soft).accessibilityHidden(true) }
+            }
+            .task {
+                image = await Pictures.load(link)
+                if !Task.isCancelled { failed = image == nil }
+            }
+        }
+    }
+}
+
+struct Skeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var bright = false
+    var body: some View {
+        Theme.card.overlay(Theme.soft.opacity(bright ? 0.22 : 0.06))
+            .onAppear {
+                guard !still else { return }
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { bright = true }
+            }
+            .accessibilityHidden(true)
     }
 }

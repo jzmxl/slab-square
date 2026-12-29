@@ -89,8 +89,8 @@ struct HomeView: View {
     @ViewBuilder private var empty: some View {
         if store.loading {
             VStack(spacing: 8) {
-                Slab(cut: 34).fill(Theme.card).frame(height: 470)
-                HStack(spacing: 8) { Slab().fill(Theme.card); Slab().fill(Theme.card) }.frame(height: 200)
+                Skeleton().clipShape(Slab(cut: 34)).frame(height: 470)
+                HStack(spacing: 8) { Skeleton().clipShape(Slab()); Skeleton().clipShape(Slab()) }.frame(height: 200)
             }
             .padding(.horizontal, 12)
             .accessibilityElement().accessibilityLabel("Getting the news")

@@ -23,7 +23,7 @@ struct Provider: TimelineProvider {
 
     private func load() async -> [Story] {
         await withTaskGroup(of: [Story].self) { group in
-            for feed in Feed.builtIn where feed.kind == .news {
+            for feed in Feed.builtIn where feed.kind == .news && feed.startsOn {
                 group.addTask {
                     guard let data = try? await Fetch.data(feed.url) else { return [] }
                     return Array(FeedParser.stories(data, source: feed.name).prefix(20))
