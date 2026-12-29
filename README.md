@@ -1,4 +1,4 @@
-# Slab Square
+# Notts News
 
 An independent, ad-free Nottingham news reader for iPhone (iOS 16 or later). It isn't connected to any publisher. It shows headlines and short summaries from public feeds, and articles open on the publisher's own site.
 
@@ -9,4 +9,4 @@ An independent, ad-free Nottingham news reader for iPhone (iOS 16 or later). It 
 
 Each push to `main` runs the tests and publishes unsigned `.ipa` files under Releases.
 
-App links: `slabsquare://open?link=<web address>` opens a story in the app.
+App links: `nottsnews://open?link=<web address>` opens a story in the app.

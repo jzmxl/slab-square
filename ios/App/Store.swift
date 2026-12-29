@@ -5,6 +5,13 @@ struct Page: Identifiable {
     var id: String { url.absoluteString }
 }
 
+/// A story, and the tile it was opened from so it can grow out of it.
+struct Opened: Identifiable {
+    let story: Story
+    let place: String
+    var id: String { place + story.id }
+}
+
 struct Choices: Codable, Equatable {
     var areas: Set<String> = []
     var topics: Set<String> = []
@@ -30,6 +37,7 @@ final class Store: ObservableObject {
     @Published private(set) var read: Set<String> = []
     @Published var choices = Choices() { didSet { if choices != oldValue { keep(choices, "choices"); arrange() } } }
     @Published var reading: Page?
+    @Published var opened: Opened?
 
     private struct Cache: Codable {
         var raw: [String: [Story]] = [:]
@@ -105,16 +113,32 @@ final class Store: ObservableObject {
         updated = cache.updated
     }
 
-    func open(_ story: Story) { open(link: story.link, markRead: story.id) }
+    func open(_ story: Story, from place: String) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        opened = Opened(story: story, place: place)
+        markRead(story.id)
+    }
 
-    func open(link: String, markRead id: String? = nil) {
-        guard let url = SafeLink.web(link) else { return }
-        if let id {
-            read.insert(id)
-            if read.count > 1500 { read = read.intersection(Set((stories + forest + saved).map(\.id))) }
-            keep(read, "read")
+    func markRead(_ id: String) {
+        read.insert(id)
+        if read.count > 1500 { read = read.intersection(Set((stories + forest + saved).map(\.id))) }
+        keep(read, "read")
+    }
+
+    func read(link: String) {
+        if let url = SafeLink.web(link) { reading = Page(url: url) }
+    }
+
+    /// A tap on the widget or an alert: the app's own page if it has the story, otherwise the publisher's.
+    func arrive(_ link: URL) {
+        let address = link.absoluteString
+        opened = nil
+        reading = nil
+        if let story = (stories + forest + saved).first(where: { $0.link == address || $0.others.contains { $0.link == address } }) {
+            opened = Opened(story: story, place: "link")
+        } else {
+            reading = Page(url: link)
         }
-        reading = Page(url: url)
     }
 
     func isSaved(_ story: Story) -> Bool { saved.contains { $0.id == story.id } }
@@ -157,29 +181,65 @@ final class Store: ObservableObject {
     }
 }
 
-/// Invented stories, used only for test pictures of the app.
+/// Invented stories and drawn pictures, used only for test pictures of the app.
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
+    static let opensStory = isOn && UserDefaults.standard.bool(forKey: "open")
     static let startTab = max(0, min(4, UserDefaults.standard.integer(forKey: "tab")))
 
-    private static func make(_ title: String, _ summary: String, _ minutes: Double, _ others: Int = 0) -> Story {
-        Story(title: title, summary: summary, link: "https://example.com/\(abs(title.hashValue))", image: nil,
+    private static func make(_ number: Int, _ title: String, _ summary: String, _ minutes: Double, others: Int = 0, photo: Bool = true, full: Bool = false) -> Story {
+        Story(title: title, summary: summary, link: "https://example.com/\(number)", image: photo ? "https://example.com/picture/\(number)" : nil,
               date: Date().addingTimeInterval(-minutes * 60), source: "Sample source", tags: [],
-              others: (0..<others).map { OtherSource(source: "Sample source \($0 + 2)", link: "https://example.com/other\($0)") })
+              others: (0..<others).map { OtherSource(source: "Sample source \($0 + 2)", link: "https://example.com/\(number)/other\($0)") },
+              body: full ? [summary, "Crews will lift the old rails overnight and lay new ones by the Sunday evening of each weekend.",
+                            "Tickets will be accepted on local buses while the work is going on, and extra staff will be at the busiest stops."] : nil)
     }
     static let stories = [
-        make("Tram line to close for two weekends while track is replaced", "Replacement buses will run between Beeston and the city.", 25, 2),
-        make("Market traders win longer opening hours", "Stalls can stay open until nine from the spring.", 41),
-        make("New walk-in clinic opens in Clifton", "It is open seven days a week and needs no appointment.", 64, 1),
-        make("Family bakery takes over empty bank", "The food counter opens on Saturday morning.", 130),
-        make("Library reopens after a year of repairs", "The roof and the children's room are both new.", 210)
+        make(1, "Tram line to close for two weekends while track is replaced", "Replacement buses will run between Beeston and the city.", 25, others: 2, full: true),
+        make(2, "Market traders win longer opening hours", "Stalls can stay open until nine from the spring.", 41),
+        make(3, "New walk-in clinic opens in Clifton", "It is open seven days a week and needs no appointment.", 64, others: 1),
+        make(4, "Family bakery takes over empty bank", "The counter opens on Saturday morning.", 130),
+        make(5, "Library reopens after a year of repairs", "The roof and the children's room are both new.", 210),
+        make(6, "Riverside path clear again after flooding", "Walkers have the full route back.", 230, photo: false),
+        make(7, "School choir reaches the national final", "Forty pupils will travel in March.", 260),
+        make(8, "Council backs plan for a new city park", "Work could start next autumn.", 300),
+        make(9, "Street food hall plans a second site in Beeston", "Twelve kitchens would share one roof.", 340),
+        make(10, "Tram stop gets a mural by local artists", "The Beeston design took six weeks.", 400),
+        make(11, "Cafe swaps cash for a pay-what-you-can menu", "The first week was fully booked.", 460, photo: false),
+        make(12, "Volunteers plant a thousand trees in Clifton", "The new wood runs down to the river.", 520)
     ]
     static let forest = [
-        make("Late winner sends the away end wild", "A stoppage-time header settled it.", 55, 1),
-        make("Young keeper signs first professional deal", "He joined the academy at nine.", 300)
+        make(21, "Nottingham Forest snatch it with a late winner", "A stoppage-time header settled it.", 55, others: 1),
+        make(22, "Young keeper signs first Nottingham Forest deal", "He joined the academy at nine.", 300),
+        make(23, "City Ground tickets go on sale on Friday", "Members get the first two days.", 420, photo: false),
+        make(24, "Nottingham Forest women climb to second", "Three goals came before the break.", 600)
     ]
     static let events = [
-        LocalEvent(title: "Free music in the square", summary: "Local bands from midday.", link: "https://example.com/e1", image: nil, venue: "City centre", start: Date(), end: Date()),
-        LocalEvent(title: "Makers' market", summary: "Forty stalls of handmade gifts.", link: "https://example.com/e2", image: nil, venue: "Beeston", start: Date().addingTimeInterval(172_800), end: Date().addingTimeInterval(864_000))
+        LocalEvent(title: "Free music in the square", summary: "Local bands from midday.", link: "https://example.com/e1", image: "https://example.com/picture/31", venue: "City centre", start: Date(), end: Date()),
+        LocalEvent(title: "Makers' market", summary: "Forty stalls of handmade gifts.", link: "https://example.com/e2", image: "https://example.com/picture/33", venue: "Beeston", start: Date().addingTimeInterval(172_800), end: Date().addingTimeInterval(864_000))
     ]
+
+    /// A simple drawn landscape, different for each story.
+    static func picture(_ link: String) -> UIImage? {
+        let seed = Int(link.split(separator: "/").last ?? "") ?? 1
+        var random = SeededRandom(seed)
+        let skies: [UIColor] = [UIColor(red: 0.96, green: 0.70, blue: 0.45, alpha: 1), UIColor(red: 0.62, green: 0.82, blue: 0.90, alpha: 1), UIColor(red: 0.80, green: 0.76, blue: 0.93, alpha: 1)]
+        let grounds: [UIColor] = [UIColor(red: 0.23, green: 0.14, blue: 0.34, alpha: 1), UIColor(red: 0.13, green: 0.38, blue: 0.40, alpha: 1), UIColor(red: 0.20, green: 0.22, blue: 0.45, alpha: 1)]
+        let size = CGSize(width: 900, height: 900)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            skies[seed % 3].setFill(); context.fill(CGRect(origin: .zero, size: size))
+            UIColor(white: 1, alpha: 0.7).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: CGFloat.random(in: 120...680, using: &random), y: 130, width: 120, height: 120))
+            for layer in 0..<2 {
+                grounds[seed % 3].withAlphaComponent(layer == 0 ? 0.55 : 1).setFill()
+                var x: CGFloat = 0
+                while x < size.width {
+                    let width = CGFloat.random(in: 70...170, using: &random), height = CGFloat.random(in: 260...480, using: &random) - CGFloat(layer) * 130
+                    context.fill(CGRect(x: x, y: 760 - height, width: width, height: height + 200))
+                    x += width
+                }
+            }
+            UIColor(white: 0.1, alpha: 0.35).setFill(); context.fill(CGRect(x: 0, y: 740, width: 900, height: 160))
+        }
+    }
 }

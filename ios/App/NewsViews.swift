@@ -1,92 +1,5 @@
 import SwiftUI
 
-struct NewsView: View {
-    enum Section: String, CaseIterable { case forYou = "For you", latest = "Latest", areas = "My areas", traffic = "Traffic", food = "Food" }
-
-    @EnvironmentObject private var store: Store
-    @State private var section = Section.forYou
-    @State private var showSearch = false
-    @State private var showSettings = false
-
-    private var shown: [Story] {
-        switch section {
-        case .forYou: return Array(Newsroom.forYou(store.stories, areas: store.choices.areas, topics: store.choices.topics).prefix(40))
-        case .latest: return store.stories
-        case .areas: return Newsroom.inAreas(store.stories, store.choices.areas)
-        case .traffic: return store.stories.filter { Newsroom.traffic.matches($0.searchText) }
-        case .food: return store.stories.filter { Newsroom.food.matches($0.searchText) }
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Slab Square").font(Theme.headline(.title)).foregroundColor(Theme.green)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button { showSearch = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Search")
-                Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Settings")
-            }
-            .font(.title3)
-            .padding(.leading, 20).padding(.trailing, 8).padding(.top, 4)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 22) {
-                    ForEach(Section.allCases, id: \.self) { item in
-                        Button { section = item } label: {
-                            Text(item.rawValue)
-                                .fontWeight(section == item ? .semibold : .regular)
-                                .foregroundColor(section == item ? Theme.green : Theme.soft)
-                                .frame(minHeight: 44)
-                                .overlay(alignment: .bottom) { if section == item { Theme.green.frame(height: 3) } }
-                        }
-                        .accessibilityAddTraits(section == item ? .isSelected : [])
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-            Divider()
-
-            ScrollView {
-                let list = shown
-                if list.isEmpty { empty } else {
-                    StoryList(stories: list)
-                    if let updated = store.updated {
-                        Text("You're caught up. Updated \(updated.formatted(date: .omitted, time: .shortened)).")
-                            .font(.footnote).foregroundColor(Theme.green)
-                            .frame(maxWidth: .infinity).padding(16).background(Theme.mint)
-                    }
-                }
-            }
-            .id(section)
-            .refreshable { await store.refresh() }
-        }
-        .background(Theme.page.ignoresSafeArea())
-        .sheet(isPresented: $showSearch) { SearchView().environmentObject(store) }
-        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(store) }
-    }
-
-    @ViewBuilder private var empty: some View {
-        if store.loading {
-            ProgressView("Getting the news").padding(60)
-        } else if store.stories.isEmpty {
-            VStack(spacing: 0) {
-                Notice(icon: "wifi.slash", title: "No news loaded", detail: "Check your connection, then try again. Settings shows which sources are working.")
-                Button("Try again") { Task { await store.refresh() } }.buttonStyle(.borderedProminent)
-            }
-        } else if section == .areas && store.choices.areas.isEmpty {
-            VStack(spacing: 0) {
-                Notice(icon: "mappin.and.ellipse", title: "Choose your areas", detail: "Pick the parts of Nottingham you want to follow.")
-                Button("Choose areas") { showSettings = true }.buttonStyle(.borderedProminent)
-            }
-        } else {
-            Notice(icon: "checkmark.circle", title: "Nothing here right now", detail: "No recent stories match this section. Pull down to check again.")
-        }
-    }
-}
-
 struct SearchView: View {
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
@@ -111,17 +24,19 @@ struct SearchView: View {
                     ForEach(found) { story in
                         Button {
                             dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { store.open(story) }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { store.open(story, from: "search") }
                         } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(story.title).font(Theme.headline(.headline)).foregroundColor(Theme.ink)
-                                Byline(story: story).foregroundColor(Theme.soft)
+                            HStack(alignment: .top, spacing: 14) {
+                                Picture(story: story).frame(width: 92, height: 74).clipShape(Slab(cut: 12))
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(story.title).font(Theme.headline(.headline)).foregroundColor(Theme.ink)
+                                    Text("\(story.source), \(Age.long(story.date))").font(.caption).foregroundColor(Theme.soft)
+                                }
+                                .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
                             }
-                            .multilineTextAlignment(.leading)
-                            .padding(.horizontal, 20).padding(.vertical, 14)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20).padding(.vertical, 10)
                         }
-                        Divider().padding(.leading, 20)
                     }
                 }
             }
@@ -129,22 +44,6 @@ struct SearchView: View {
             .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Word, place or name")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-    }
-}
-
-struct ForestView: View {
-    @EnvironmentObject private var store: Store
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                if store.forest.isEmpty {
-                    Notice(icon: "soccerball", title: store.loading ? "Getting Forest news" : "No Forest stories yet", detail: "Pull down to check again.")
-                } else { StoryList(stories: store.forest) }
-            }
-            .background(Theme.page)
-            .refreshable { await store.refresh() }
-            .navigationTitle("Forest")
         }
     }
 }
@@ -164,35 +63,18 @@ struct WhatsOnView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(store.events) { event in
-                        Button { store.open(link: event.link) } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                if let image = event.image { Photo(link: image).frame(height: 150) }
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(dates(event)).font(.subheadline.weight(.semibold)).foregroundColor(Theme.green)
-                                    Text(event.title).font(Theme.headline(.title3)).foregroundColor(Theme.ink)
-                                    if !event.venue.isEmpty { Text(event.venue).font(.subheadline).foregroundColor(Theme.soft) }
-                                }
-                                .multilineTextAlignment(.leading)
-                                .padding(16)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.mint)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 20).padding(.vertical, 7)
+                        Button { store.read(link: event.link) } label: { EventTile(event: event, dates: dates(event)) }
+                            .buttonStyle(Press())
+                            .padding(.horizontal, 12).padding(.vertical, 4)
                     }
-                    Button { store.open(link: "https://www.visit-nottinghamshire.co.uk/whats-on") } label: {
+                    Button { store.read(link: "https://www.visit-nottinghamshire.co.uk/whats-on") } label: {
                         Label("See every event at Visit Nottinghamshire", systemImage: "arrow.up.right").frame(minHeight: 44)
                     }
                     .padding(.horizontal, 20).padding(.vertical, 8)
                     if !going.isEmpty {
                         Text("Going out, in the news").font(Theme.headline(.title2)).foregroundColor(Theme.ink)
                             .padding(.horizontal, 20).padding(.top, 14)
-                        ForEach(going) { story in
-                            StoryRow(story: story)
-                            Divider().padding(.leading, 20)
-                        }
+                        Mosaic(stories: going, place: "going").padding(.top, 10).padding(.bottom, 20)
                     }
                 }
             }
@@ -203,18 +85,37 @@ struct WhatsOnView: View {
     }
 }
 
+struct EventTile: View {
+    let event: LocalEvent
+    let dates: String
+    var body: some View {
+        // Reuses the story picture loader; an event without a photo gets the paving pattern.
+        let picture = Story(title: event.title, summary: "", link: event.link, image: event.image, date: event.start, source: "", tags: [])
+        VStack(alignment: .leading, spacing: 0) {
+            Picture(story: picture).frame(height: 170)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(dates).font(.subheadline.weight(.semibold))
+                Text(event.title).font(Theme.headline(.title2))
+                if !event.venue.isEmpty { Text(event.venue).font(.subheadline) }
+            }
+            .foregroundColor(Theme.hex(0x3B2A00)).multilineTextAlignment(.leading)
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Theme.hex(0xFFC93C)).clipShape(Slab(cut: 24))
+    }
+}
+
 struct SavedView: View {
     @EnvironmentObject private var store: Store
     var body: some View {
-        NavigationStack {
             Group {
                 if store.saved.isEmpty {
-                    ScrollView { Notice(icon: "bookmark", title: "Nothing saved", detail: "Touch and hold any story, then choose Save.") }
+                    ScrollView { Notice(icon: "bookmark", title: "Nothing saved", detail: "Tap the bookmark on any story to keep it here.") }
                 } else {
                     List {
                         ForEach(store.saved) { story in
-                            StoryRow(story: story)
-                                .listRowInsets(EdgeInsets()).listRowBackground(Theme.page)
+                            StoryRow(story: story, place: "saved")
+                                .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Theme.page)
                                 .swipeActions { Button("Remove", role: .destructive) { store.toggleSaved(story) } }
                         }
                     }
@@ -223,7 +124,6 @@ struct SavedView: View {
             }
             .background(Theme.page)
             .navigationTitle("Saved")
-        }
     }
 }
 
@@ -289,7 +189,7 @@ struct SettingsView: View {
                     ForEach(store.choices.added) { Text($0.name) }.onDelete { store.choices.added.remove(atOffsets: $0) }
                 } header: { Text("Add a source") }
                 Section {
-                    Text("Slab Square is an independent, personal news reader. It isn't connected to any of the publishers it links to. Articles open on their own websites.")
+                    Text("Notts News is an independent, personal news reader. It isn't connected to any of the publishers it links to. Articles open on their own websites.")
                         .font(.footnote).foregroundColor(Theme.soft)
                 }
             }

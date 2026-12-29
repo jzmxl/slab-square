@@ -15,6 +15,8 @@ struct Story: Codable, Identifiable, Hashable {
     let source: String
     let tags: [String]
     var others: [OtherSource] = []
+    /// Only set when the publisher puts the whole article in its feed.
+    var body: [String]? = nil
 
     var url: URL? { SafeLink.web(link) }
     var searchText: String { title + " " + summary + " " + tags.joined(separator: " ") }
@@ -42,9 +44,9 @@ enum SafeLink {
         return url
     }
 
-    /// Reads slabsquare://open?link=https://…
+    /// Reads nottsnews://open?link=https://…
     static func fromApp(_ url: URL) -> URL? {
-        guard url.scheme == "slabsquare", url.host == "open",
+        guard url.scheme == "nottsnews", url.host == "open",
               let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "link" })?.value else { return nil }
         return web(link)
@@ -52,7 +54,7 @@ enum SafeLink {
 
     static func toApp(_ link: String) -> URL? {
         var parts = URLComponents()
-        parts.scheme = "slabsquare"
+        parts.scheme = "nottsnews"
         parts.host = "open"
         parts.queryItems = [URLQueryItem(name: "link", value: link)]
         return parts.url

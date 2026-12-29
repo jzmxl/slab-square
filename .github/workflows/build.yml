@@ -5,7 +5,7 @@ on:
 permissions: { contents: write }
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -20,25 +20,28 @@ jobs:
       - name: Run tests
         run: |
           set -o pipefail
-          cd ios && xcodebuild test -project SlabSquare.xcodeproj -scheme SlabSquare -destination "id=$SIM" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO | tail -80
+          cd ios && xcodebuild test -project NottsNews.xcodeproj -scheme NottsNews -destination "id=$SIM" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO | tail -80
       - name: Build unsigned app
         run: |
           set -o pipefail
-          cd ios && xcodebuild -project SlabSquare.xcodeproj -scheme SlabSquare -configuration Release -sdk iphoneos \
+          cd ios && xcodebuild -project NottsNews.xcodeproj -scheme NottsNews -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -80
       - name: Package ipa
         run: |
-          mkdir -p out/Payload && cp -R ios/build/Build/Products/Release-iphoneos/SlabSquare.app out/Payload/
-          test -d out/Payload/SlabSquare.app/PlugIns/SlabWidget.appex
-          cd out && zip -qry SlabSquare-Widget.ipa Payload && rm -r Payload/SlabSquare.app/PlugIns && zip -qry SlabSquare.ipa Payload && unzip -tq SlabSquare.ipa && unzip -tq SlabSquare-Widget.ipa
+          mkdir -p out/Payload && cp -R ios/build/Build/Products/Release-iphoneos/NottsNews.app out/Payload/
+          test -d out/Payload/NottsNews.app/PlugIns/NewsWidget.appex
+          cd out && zip -qry NottsNews-Widget.ipa Payload && rm -r Payload/NottsNews.app/PlugIns && zip -qry NottsNews.ipa Payload && unzip -tq NottsNews.ipa && unzip -tq NottsNews-Widget.ipa
       - name: Take pictures with sample stories
         run: |
-          xcrun simctl install "$SIM" ios/sim/Build/Products/Debug-iphonesimulator/SlabSquare.app
+          xcrun simctl install "$SIM" ios/sim/Build/Products/Debug-iphonesimulator/NottsNews.app
           for t in 0 1 2 3 4; do
             xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
             xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab $t; sleep 8
             xcrun simctl io "$SIM" screenshot out/tab$t.png
           done
+          xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
+          xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab 0 -open YES; sleep 9
+          xcrun simctl io "$SIM" screenshot out/article.png
           xcrun simctl ui "$SIM" appearance dark; sleep 2
           xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
           xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab 0; sleep 8
@@ -48,4 +51,4 @@ jobs:
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v1.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Slab Square 1.0 (${{ github.run_number }})" --notes "SlabSquare.ipa is the app. SlabSquare-Widget.ipa adds the Home Screen widget. Both are unsigned, so sign with your own certificate."
+        run: gh release create "v2.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts News 2.0 (${{ github.run_number }})" --notes "NottsNews.ipa is the app. NottsNews-Widget.ipa adds the Home Screen widget. Both are unsigned, so sign with your own certificate."

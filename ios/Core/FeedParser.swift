@@ -33,7 +33,8 @@ final class FeedParser: NSObject, XMLParserDelegate {
                          image: item.image ?? Clean.firstImage(item.summary) ?? Clean.firstImage(item.body),
                          date: min(date, now),
                          source: source,
-                         tags: item.tags)
+                         tags: item.tags,
+                         body: Clean.article(item.body, summary: item.summary))
         }
     }
 
@@ -175,6 +176,18 @@ enum Clean {
         }
         return out.replacingOccurrences(of: "\\s*\\[(…|\\.\\.\\.)\\]", with: "…", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The article's paragraphs, or nothing when the feed only carries an extract.
+    static func article(_ html: String, summary short: String) -> [String]? {
+        guard !html.isEmpty else { return nil }
+        let bare = html.replacingOccurrences(of: "(?is)<(script|style|figure|iframe)[^>]*>.*?</\\1>", with: "", options: .regularExpression)
+        let marked = bare.replacingOccurrences(of: "(?i)</(p|li|h[1-6]|div|blockquote)>|<br\\s*/?>", with: "\u{1}", options: .regularExpression)
+        let parts = marked.components(separatedBy: "\u{1}").map(summary).filter { !$0.isEmpty }
+        let length = parts.reduce(0) { $0 + $1.count }
+        guard parts.count > 1, length > 400, length > summary(short).count * 3 / 2,
+              parts.last?.hasSuffix("…") == false else { return nil }
+        return parts
     }
 
     static func firstImage(_ html: String) -> String? {

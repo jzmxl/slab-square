@@ -25,15 +25,15 @@ struct PuzzlesView: View {
     private func row<Destination: View>(_ title: String, _ detail: String, _ icon: String, _ key: String, @ViewBuilder _ destination: @escaping () -> Destination) -> some View {
         NavigationLink { destination().navigationTitle(title).navigationBarTitleDisplayMode(.inline) } label: {
             HStack(spacing: 16) {
-                Image(systemName: icon).font(.title2).foregroundColor(Theme.green).frame(width: 34)
+                Image(systemName: icon).font(.title2).foregroundColor(Theme.accent).frame(width: 34)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(Theme.headline(.title3))
-                    Text(done(key) ? "Finished today" : detail).font(.subheadline).foregroundColor(done(key) ? Theme.green : Theme.soft)
+                    Text(done(key) ? "Finished today" : detail).font(.subheadline).foregroundColor(done(key) ? Theme.accent : Theme.soft)
                 }
             }
             .padding(.vertical, 10)
         }
-        .listRowBackground(Theme.mint)
+        .listRowBackground(Theme.card)
     }
 }
 
@@ -53,12 +53,12 @@ struct SudokuView: View {
             if let puzzle, values.count == 81 {
                 VStack(spacing: 20) {
                     grid(puzzle)
-                    if solved { Text("Solved. A new grid arrives tomorrow.").font(.headline).foregroundColor(Theme.green) }
+                    if solved { Text("Solved. A new grid arrives tomorrow.").font(.headline).foregroundColor(Theme.accent) }
                     HStack(spacing: 5) {
                         ForEach(1..<10) { number in
                             Button { enter(number, puzzle) } label: {
                                 Text("\(number)").font(.title2.weight(.medium)).frame(maxWidth: .infinity, minHeight: 50)
-                                    .background(Theme.mint).clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                         }
                     }
@@ -109,7 +109,7 @@ struct SudokuView: View {
                         path.move(to: CGPoint(x: at, y: 0)); path.addLine(to: CGPoint(x: at, y: box.size.height))
                         path.move(to: CGPoint(x: 0, y: at)); path.addLine(to: CGPoint(x: box.size.width, y: at))
                     }
-                }.stroke(Theme.green, lineWidth: 2)
+                }.stroke(Theme.accent, lineWidth: 2)
             }.allowsHitTesting(false)
         }
     }
@@ -120,10 +120,10 @@ struct SudokuView: View {
         let wrong = showWrong && !given && value != 0 && value != puzzle.solution[index]
         return Button { selected = index } label: {
             Text(value == 0 ? " " : "\(value)")
-                .font(.system(.title3, design: .serif).weight(given ? .bold : .regular))
-                .foregroundColor(wrong ? .red : given ? Theme.ink : Theme.green)
+                .font(.system(.title3, design: .rounded).weight(given ? .bold : .regular))
+                .foregroundColor(wrong ? .red : given ? Theme.ink : Theme.accent)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(selected == index ? Theme.gold.opacity(0.45) : given ? Theme.mint : Theme.page)
+                .background(selected == index ? Theme.gold.opacity(0.45) : given ? Theme.card : Theme.page)
                 .border(Theme.soft.opacity(0.25), width: 0.5)
         }
         .buttonStyle(.plain)
@@ -149,14 +149,14 @@ struct WordHuntView: View {
         ScrollView {
             VStack(spacing: 20) {
                 Text(found.count == puzzle.words.count ? "All found. More tomorrow." : first == nil ? "Tap the first letter of a word" : "Now tap its last letter")
-                    .font(.headline).foregroundColor(Theme.green)
+                    .font(.headline).foregroundColor(Theme.accent)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: WordSearch.size), spacing: 2) {
                     ForEach(0..<puzzle.letters.count, id: \.self) { index in
                         Button { tap(index) } label: {
-                            Text(String(puzzle.letters[index])).font(.system(.title3, design: .serif).weight(.semibold))
+                            Text(String(puzzle.letters[index])).font(.system(.title3, design: .rounded).weight(.semibold))
                                 .foregroundColor(Theme.ink)
                                 .frame(maxWidth: .infinity, minHeight: 34)
-                                .background(first == index ? Theme.gold : lit.contains(index) ? Theme.gold.opacity(0.45) : Theme.mint)
+                                .background(first == index ? Theme.gold : lit.contains(index) ? Theme.gold.opacity(0.45) : Theme.card)
                         }
                         .buttonStyle(.plain)
                     }
@@ -202,14 +202,14 @@ struct PlacesView: View {
                 ForEach(puzzle.clues, id: \.answer) { clue in
                     let right = Scramble.isRight(guesses[clue.answer] ?? "", clue)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(clue.mixed).font(.system(.title2, design: .serif).weight(.semibold)).tracking(4).foregroundColor(Theme.ink)
+                        Text(clue.mixed).font(.system(.title2, design: .rounded).weight(.semibold)).tracking(4).foregroundColor(Theme.ink)
                         Text(clue.hint).font(.subheadline).foregroundColor(Theme.soft)
                         HStack {
                             TextField("Your answer", text: Binding(get: { guesses[clue.answer] ?? "" }, set: { update(clue, $0) }))
                                 .textInputAutocapitalization(.characters).autocorrectionDisabled().disabled(right)
-                            if right { Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.green).accessibilityLabel("Correct") }
+                            if right { Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.accent).accessibilityLabel("Correct") }
                         }
-                        .padding(14).background(Theme.mint).clipShape(RoundedRectangle(cornerRadius: 10))
+                        .padding(14).background(Theme.card).clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                 }
             }

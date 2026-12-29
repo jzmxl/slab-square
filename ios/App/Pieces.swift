@@ -8,15 +8,15 @@ enum Theme {
         }
         return Color(UIColor { $0.userInterfaceStyle == .dark ? make(dark) : make(light) })
     }
-    static let green = pair(0x0F5C46, 0x7CCBB0)
-    static let band = pair(0x0F5C46, 0x124A3A)
-    static let mint = pair(0xE8F2ED, 0x18231F)
-    static let gold = pair(0xE9B44C, 0xE9B44C)
-    static let page = pair(0xFFFFFF, 0x0D1311)
-    static let ink = pair(0x14201B, 0xEDF3F0)
-    static let soft = pair(0x55645D, 0x9BABA4)
+    static let accent = pair(0x2438C9, 0x9AA6FF)
+    static let page = pair(0xF1F3F8, 0x0D101D)
+    static let card = pair(0xFFFFFF, 0x1C2138)
+    static let ink = pair(0x171C33, 0xF1F3FA)
+    static let soft = pair(0x59607A, 0xA3ABC6)
+    static let gold = pair(0xFFC93C, 0xB98A10)
 
-    static func headline(_ style: Font.TextStyle) -> Font { .system(style, design: .serif).weight(.semibold) }
+    static func hex(_ value: UInt32) -> Color { pair(value, value) }
+    static func headline(_ style: Font.TextStyle) -> Font { .system(style, design: .rounded).weight(.bold) }
 }
 
 /// The publisher's own page, opened in Reader where the page allows it.
@@ -30,83 +30,37 @@ struct Reader: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
-struct Photo: View {
-    let link: String
-    var body: some View {
-        Color.clear.overlay {
-            AsyncImage(url: SafeLink.web(link)) { phase in
-                if let image = phase.image { image.resizable().scaledToFill() } else { Theme.mint }
-            }
-        }
-        .clipped()
-        .accessibilityHidden(true)
-    }
-}
-
-struct Byline: View {
-    let story: Story
-    var body: some View {
-        let more = story.others.isEmpty ? "" : " + \(story.others.count) more"
-        Text("\(story.source)\(more), \(story.date.formatted(.relative(presentation: .named)))")
-            .font(.caption)
-    }
-}
-
-struct LeadStory: View {
-    @EnvironmentObject private var store: Store
-    let story: Story
-
-    var body: some View {
-        Button { store.open(story) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                if let image = story.image { Photo(link: image).frame(height: 215) }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(story.title).font(Theme.headline(.title)).fixedSize(horizontal: false, vertical: true)
-                    if !story.summary.isEmpty { Text(story.summary).font(.subheadline).lineLimit(3).opacity(0.85) }
-                    Byline(story: story).opacity(0.85)
-                }
-                .foregroundColor(.white)
-                .multilineTextAlignment(.leading)
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.band)
-            }
-        }
-        .buttonStyle(.plain)
-        .storyMenu(story)
-    }
-}
-
 struct StoryRow: View {
     @EnvironmentObject private var store: Store
     let story: Story
+    var place = "row"
 
     var body: some View {
-        Button { store.open(story) } label: {
+        Button { store.open(story, from: place) } label: {
             HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
+                Picture(story: story).frame(width: 104, height: 84).clipShape(Slab(cut: 13))
+                VStack(alignment: .leading, spacing: 5) {
                     Text(story.title).font(Theme.headline(.headline))
                         .foregroundColor(store.read.contains(story.id) ? Theme.soft : Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Byline(story: story).foregroundColor(Theme.soft)
+                    Text("\(story.source), \(Age.long(story.date))").font(.caption).foregroundColor(Theme.soft)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if let image = story.image {
-                    Photo(link: image).frame(width: 92, height: 72).clipShape(RoundedRectangle(cornerRadius: 8))
-                }
             }
-            .padding(.horizontal, 20).padding(.vertical, 14)
+            .padding(.horizontal, 20).padding(.vertical, 10)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .storyMenu(story)
+        .buttonStyle(Press())
+        .growSource(place + story.id)
+        .storyMenu(story, place: place)
     }
 }
 
 private struct StoryMenu: ViewModifier {
     @EnvironmentObject private var store: Store
     let story: Story
+    let place: String
 
     func body(content: Content) -> some View {
         content
@@ -120,16 +74,13 @@ private struct StoryMenu: ViewModifier {
                         Label("Add to Reading List", systemImage: "eyeglasses")
                     }
                 }
-                ForEach(story.others, id: \.link) { other in
-                    Button { store.open(link: other.link, markRead: story.id) } label: { Label("Read at \(other.source)", systemImage: "newspaper") }
-                }
             }
             .accessibilityAction(named: store.isSaved(story) ? "Remove from Saved" : "Save") { store.toggleSaved(story) }
     }
 }
 
 extension View {
-    func storyMenu(_ story: Story) -> some View { modifier(StoryMenu(story: story)) }
+    func storyMenu(_ story: Story, place: String) -> some View { modifier(StoryMenu(story: story, place: place)) }
 }
 
 struct Notice: View {
@@ -138,26 +89,12 @@ struct Notice: View {
     let detail: String
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: icon).font(.largeTitle).foregroundColor(Theme.green)
+            Image(systemName: icon).font(.largeTitle).foregroundColor(Theme.accent)
             Text(title).font(Theme.headline(.title3)).foregroundColor(Theme.ink)
             Text(detail).font(.subheadline).foregroundColor(Theme.soft)
         }
         .multilineTextAlignment(.center)
         .padding(40)
         .frame(maxWidth: .infinity)
-    }
-}
-
-struct StoryList: View {
-    let stories: [Story]
-    var body: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(stories.enumerated()), id: \.element.id) { index, story in
-                if index == 0 { LeadStory(story: story) } else {
-                    StoryRow(story: story)
-                    Divider().padding(.leading, 20)
-                }
-            }
-        }
     }
 }

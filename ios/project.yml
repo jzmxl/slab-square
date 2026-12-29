@@ -1,44 +1,44 @@
-name: SlabSquare
+name: NottsNews
 options:
   bundleIdPrefix: uk.co.jzmxl
   deploymentTarget: { iOS: "16.0" }
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0"
+    MARKETING_VERSION: "2.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
 targets:
-  SlabSquare:
+  NottsNews:
     type: application
     platform: iOS
     sources: [Core, App, Assets.xcassets]
     info:
       path: Generated/App-Info.plist
       properties:
-        CFBundleDisplayName: Slab Square
+        CFBundleDisplayName: Notts News
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CFBundleURLTypes:
           - CFBundleURLName: uk.co.jzmxl.slabsquare
-            CFBundleURLSchemes: [slabsquare]
+            CFBundleURLSchemes: [nottsnews]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.slabsquare
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
-      - target: SlabWidget
+      - target: NewsWidget
         embed: true
-  SlabWidget:
+  NewsWidget:
     type: app-extension
     platform: iOS
     sources: [Core, Widget]
     info:
       path: Generated/Widget-Info.plist
       properties:
-        CFBundleDisplayName: Slab Square
+        CFBundleDisplayName: Notts News
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -46,7 +46,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.slabsquare.widget
-  SlabTests:
+  NewsTests:
     type: bundle.unit-test
     platform: iOS
     sources: [Core, Tests]
@@ -55,8 +55,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.slabsquare.tests
 schemes:
-  SlabSquare:
+  NottsNews:
     build:
-      targets: { SlabSquare: all, SlabTests: [test] }
+      targets: { NottsNews: all, NewsTests: [test] }
     test:
-      targets: [SlabTests]
+      targets: [NewsTests]

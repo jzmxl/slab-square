@@ -39,12 +39,12 @@ struct Provider: TimelineProvider {
 struct HeadlinesView: View {
     @Environment(\.widgetFamily) private var family
     let entry: Headlines
-    private let green = Color(red: 15 / 255, green: 92 / 255, blue: 70 / 255)
+    private let blue = Color(red: 36 / 255, green: 56 / 255, blue: 201 / 255)
 
     var body: some View {
         let count = family == .systemSmall ? 1 : family == .systemMedium ? 2 : 5
         VStack(alignment: .leading, spacing: 9) {
-            Text("Slab Square").font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundColor(Color(red: 233 / 255, green: 180 / 255, blue: 76 / 255))
+            Text("Notts News").font(.system(.subheadline, design: .rounded).weight(.semibold)).foregroundColor(Color(red: 255 / 255, green: 201 / 255, blue: 60 / 255))
             if entry.stories.isEmpty {
                 Text("Headlines will appear here shortly").font(.subheadline)
             }
@@ -58,12 +58,12 @@ struct HeadlinesView: View {
         .foregroundColor(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .widgetURL(entry.stories.first.flatMap { SafeLink.toApp($0.link) })
-        .filled(green)
+        .filled(blue)
     }
 
     private func line(_ story: Story) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(story.title).font(.system(.subheadline, design: .serif).weight(.semibold)).lineLimit(family == .systemSmall ? 5 : 2)
+            Text(story.title).font(.system(.subheadline, design: .rounded).weight(.semibold)).lineLimit(family == .systemSmall ? 5 : 2)
             Text(story.source).font(.caption2).opacity(0.8)
         }
     }
@@ -76,7 +76,7 @@ extension View {
 }
 
 @main
-struct SlabWidget: Widget {
+struct NewsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "headlines", provider: Provider()) { HeadlinesView(entry: $0) }
             .configurationDisplayName("Nottingham headlines")

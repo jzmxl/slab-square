@@ -26,6 +26,28 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(story?.tags, ["Food"])
     }
 
+    func testFullArticleOnlyWhenTheFeedCarriesIt() {
+        let long = String(repeating: "A full sentence about the park. ", count: 10)
+        let parts = Clean.article("<figure>Caption</figure><p>\(long)</p><p>\(long)</p><p>The post Park appeared first on Example.</p>", summary: "Short")
+        XCTAssertEqual(parts?.count, 2)
+        XCTAssertEqual(parts?.first?.contains("Caption"), false)
+        XCTAssertNil(Clean.article("<p>Only an extract</p>", summary: "Only an extract"))
+        XCTAssertNil(Clean.article("", summary: "Short"))
+    }
+
+    func testLabelsAndRelatedStories() {
+        XCTAssertEqual(Newsroom.label(story("Nottingham Forest win at home", "One", hours: 1)), "Forest")
+        XCTAssertEqual(Newsroom.label(story("New restaurant opens", "One", hours: 1)), "Food")
+        XCTAssertEqual(Newsroom.label(story("A quiet day", "One", hours: 1)), "Nottingham")
+        let one = story("Tram delays in Beeston", "One", hours: 1), two = story("Tram delays clear", "Two", hours: 2), other = story("A quiet day", "Two", hours: 1)
+        XCTAssertEqual(Newsroom.related(to: one, in: [one, two, other]).map(\.id), [two.id])
+    }
+
+    func testStorySavedByOldVersionStillLoads() throws {
+        let old = "{\"title\":\"T\",\"summary\":\"\",\"link\":\"https://example.com\",\"date\":0,\"source\":\"S\",\"tags\":[],\"others\":[]}"
+        XCTAssertNil(try JSONDecoder().decode(Story.self, from: Data(old.utf8)).body)
+    }
+
     func testSkipsItemsWithNoDateOrUnsafeLink() {
         let data = feed("""
         <item><title>No date</title><link>https://example.com/a</link></item>
@@ -87,7 +109,7 @@ final class CoreTests: XCTestCase {
     func testAppLinksOnlyOpenWebPages() {
         let link = "https://example.com/a?b=1&c=2"
         XCTAssertEqual(SafeLink.toApp(link).flatMap(SafeLink.fromApp)?.absoluteString, link)
-        XCTAssertNil(SafeLink.fromApp(URL(string: "slabsquare://open?link=file:///etc/passwd")!))
+        XCTAssertNil(SafeLink.fromApp(URL(string: "nottsnews://open?link=file:///etc/passwd")!))
     }
 
     func testSudokuHasOneAnswerAndRepeatsForTheDay() {

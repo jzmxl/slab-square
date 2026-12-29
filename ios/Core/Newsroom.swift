@@ -47,8 +47,14 @@ enum Newsroom {
         words.contains { word in
             let clean = word.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else { return false }
-            let pattern = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: clean) + "(?![\\p{L}\\p{N}])"
-            return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+            var from = text.startIndex
+            while let hit = text.range(of: clean, options: .caseInsensitive, range: from..<text.endIndex) {
+                let before = hit.lowerBound == text.startIndex ? nil : text[text.index(before: hit.lowerBound)]
+                let after = hit.upperBound == text.endIndex ? nil : text[hit.upperBound]
+                if ![before, after].contains(where: { $0.map { $0.isLetter || $0.isNumber } ?? false }) { return true }
+                from = hit.upperBound
+            }
+            return false
         }
     }
 
@@ -102,6 +108,30 @@ enum Newsroom {
             return hours
         }
         return stories.map { ($0, age($0)) }.sorted { $0.1 < $1.1 }.map { $0.0 }
+    }
+
+    /// What everyone is covering, freshest first. Stories with a picture get a small lift.
+    static func top(_ stories: [Story], now: Date = Date()) -> [Story] {
+        func age(_ story: Story) -> Double {
+            now.timeIntervalSince(story.date) / 3600 - Double(min(story.others.count, 3)) * 4 - (story.image == nil ? 0 : 3)
+        }
+        return stories.map { ($0, age($0)) }.sorted { $0.1 < $1.1 }.map { $0.0 }
+    }
+
+    /// The label shown on a story's tile.
+    static func label(_ story: Story) -> String {
+        let head = story.title + " " + story.tags.joined(separator: " ")
+        if forest.matches(head) { return "Forest" }
+        if let topic = topics.first(where: { $0.matches(head) }) { return topic.name }
+        if let area = areas.first(where: { $0.matches(story.searchText) }) { return area.name }
+        return topics.first { $0.matches(story.summary) }?.name ?? "Nottingham"
+    }
+
+    static func related(to story: Story, in stories: [Story]) -> [Story] {
+        let mine = label(story), words = keywords(story.title)
+        return stories.filter { $0.id != story.id }
+            .map { ($0, keywords($0.title).intersection(words).count * 2 + (label($0) == mine ? 3 : 0)) }
+            .filter { $0.1 > 2 }.sorted { ($0.1, $0.0.date) > ($1.1, $1.0.date) }.prefix(6).map { $0.0 }
     }
 
     static func inAreas(_ stories: [Story], _ names: Set<String>) -> [Story] {
