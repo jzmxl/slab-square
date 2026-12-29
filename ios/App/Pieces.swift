@@ -21,24 +21,13 @@ enum Theme {
 
 /// The publisher's own page, opened in Reader where the page allows it.
 struct Reader: UIViewControllerRepresentable {
-    @Environment(\.dismiss) private var dismiss
     let url: URL
-
-    final class Closer: NSObject, SFSafariViewControllerDelegate {
-        var close: () -> Void = {}
-        func safariViewControllerDidFinish(_ controller: SFSafariViewController) { close() }
-    }
-    func makeCoordinator() -> Closer { Closer() }
-
     func makeUIViewController(context: Context) -> SFSafariViewController {
         let options = SFSafariViewController.Configuration()
         options.entersReaderIfAvailable = true
-        let page = SFSafariViewController(url: url, configuration: options)
-        page.delegate = context.coordinator
-        page.preferredControlTintColor = UIColor(Theme.accent)
-        return page
+        return SFSafariViewController(url: url, configuration: options)
     }
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) { context.coordinator.close = { dismiss() } }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
 struct StoryRow: View {
