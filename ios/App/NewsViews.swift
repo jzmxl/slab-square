@@ -164,6 +164,9 @@ struct SettingsView: View {
                     if refused { Text("Notifications are off for Notts News. Turn them on in the iPhone's Settings app.").font(.footnote).foregroundColor(.red) }
                 } footer: { Text("Covers your areas, topics and followed words, plus stories several sources are running. iOS decides how often the app can check, so alerts can arrive late.") }
                 Section {
+                    Toggle("Open full articles straight away", isOn: Binding(get: { !store.choices.summaryFirst }, set: { store.choices.summaryFirst = !$0 }))
+                } footer: { Text("Stories that come with only a summary open on the publisher's page, in Reader where it's supported. Turn this off to see the summary first.") }
+                Section {
                     ForEach(store.choices.follow, id: \.self) { Text($0) }.onDelete { store.choices.follow.remove(atOffsets: $0) }
                     HStack {
                         TextField("A person, street, team or word", text: $word).onSubmit(addFollow)

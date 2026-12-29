@@ -112,6 +112,7 @@ struct CatchUpView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @StateObject private var player: BriefingPlayer
     @State private var article: Story?
+    @State private var page: Page?
 
     init(stories: [Story]) { _player = StateObject(wrappedValue: BriefingPlayer(stories)) }
 
@@ -130,7 +131,11 @@ struct CatchUpView: View {
                     Text("\(topic.name), \(Age.long(story.date))").font(.subheadline.weight(.semibold)).opacity(0.9)
                     Text(story.title).font(Theme.headline(.title)).minimumScaleFactor(0.7).lineLimit(6)
                     if !story.summary.isEmpty { Text(story.summary).font(.body).lineLimit(5).opacity(0.95) }
-                    Button { player.pause(); article = story } label: {
+                    Button {
+                        player.pause()
+                        store.markRead(story.id)
+                        if let url = store.direct(story) { page = Page(url: url) } else { article = story }
+                    } label: {
                         Label("Open the story", systemImage: "arrow.up.forward").font(.headline).frame(minHeight: 44)
                     }
                     .buttonStyle(Press())
@@ -175,6 +180,7 @@ struct CatchUpView: View {
         .gesture(DragGesture(minimumDistance: 40).onEnded { drag in
             if abs(drag.translation.width) > abs(drag.translation.height) { player.move(drag.translation.width < 0 ? 1 : -1) }
         })
+        .sheet(item: $page) { Reader(url: $0.url).ignoresSafeArea() }
         .fullScreenCover(item: $article) { ArticleView(story: $0).environmentObject(store).tint(Theme.accent) }
         .onAppear { if !player.playing && !player.ended && article == nil { player.start() } }
         .onDisappear { if article == nil { player.stop() } }

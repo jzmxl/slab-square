@@ -199,6 +199,7 @@ struct ArticleView: View {
     private func follow(_ next: Story) {
         voice.stop()
         store.markRead(next.id)
+        if let url = store.direct(next) { page = Page(url: url); return }
         withAnimation(.easeOut(duration: 0.25)) { trail.append(next) }
     }
 

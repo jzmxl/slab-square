@@ -20,6 +20,8 @@ struct Choices: Codable, Equatable {
     var added: [Feed] = []
     var follow: [String] = []
     var alerts = false
+    /// Show the app's summary page before the publisher's article.
+    var summaryFirst = false
 
     init(areas: Set<String> = [], topics: Set<String> = []) {
         self.areas = areas
@@ -36,6 +38,7 @@ struct Choices: Codable, Equatable {
         added = try box.decodeIfPresent([Feed].self, forKey: .added) ?? []
         follow = try box.decodeIfPresent([String].self, forKey: .follow) ?? []
         alerts = try box.decodeIfPresent(Bool.self, forKey: .alerts) ?? false
+        summaryFirst = try box.decodeIfPresent(Bool.self, forKey: .summaryFirst) ?? false
     }
 
     var interests: [Interest] {
@@ -210,8 +213,17 @@ final class Store: ObservableObject {
 
     func open(_ story: Story, from place: String) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        opened = Opened(story: story, place: place)
+        show(story, from: place)
         markRead(story.id)
+    }
+
+    /// The publisher's page to open straight away, when the feed only carries a summary.
+    func direct(_ story: Story) -> URL? {
+        story.body == nil && !choices.summaryFirst ? story.url : nil
+    }
+
+    private func show(_ story: Story, from place: String) {
+        if let url = direct(story) { reading = Page(url: url) } else { opened = Opened(story: story, place: place) }
     }
 
     func markRead(_ id: String) {
@@ -230,7 +242,7 @@ final class Store: ObservableObject {
         opened = nil
         reading = nil
         if let story = (stories + forest + saved).first(where: { $0.link == address || $0.others.contains { $0.link == address } }) {
-            opened = Opened(story: story, place: "link")
+            show(story, from: "link")
         } else {
             reading = Page(url: link)
         }

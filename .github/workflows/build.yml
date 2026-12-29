@@ -75,4 +75,4 @@ jobs:
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v3.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts News 3.0 (${{ github.run_number }})" --notes "NottsNews.ipa is the app. NottsNews-Widget.ipa adds the Home Screen widget. Both are unsigned, so sign with your own certificate."
+        run: gh release create "v3.1-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts News 3.1 (${{ github.run_number }})" --notes "NottsNews.ipa is the app. NottsNews-Widget.ipa adds the Home Screen widget. Both are unsigned, so sign with your own certificate."
