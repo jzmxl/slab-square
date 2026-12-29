@@ -1,0 +1,6 @@
+ios/*.xcodeproj
+ios/Generated
+ios/build
+ios/sim
+out
+.DS_Store

@@ -1,0 +1,62 @@
+name: SlabSquare
+options:
+  bundleIdPrefix: uk.co.jzmxl
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  SlabSquare:
+    type: application
+    platform: iOS
+    sources: [Core, App, Assets.xcassets]
+    info:
+      path: Generated/App-Info.plist
+      properties:
+        CFBundleDisplayName: Slab Square
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleURLTypes:
+          - CFBundleURLName: uk.co.jzmxl.slabsquare
+            CFBundleURLSchemes: [slabsquare]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.slabsquare
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: SlabWidget
+        embed: true
+  SlabWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Core, Widget]
+    info:
+      path: Generated/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Slab Square
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.slabsquare.widget
+  SlabTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Core, Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.slabsquare.tests
+schemes:
+  SlabSquare:
+    build:
+      targets: { SlabSquare: all, SlabTests: [test] }
+    test:
+      targets: [SlabTests]
