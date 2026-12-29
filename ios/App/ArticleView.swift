@@ -11,11 +11,11 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         voice.delegate = self
     }
 
-    func toggle(_ story: Story) {
+    func toggle(_ story: Story, text: [String]) {
         if speaking { stop(); return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? AVAudioSession.sharedInstance().setActive(true)
-        let words = AVSpeechUtterance(string: ([story.title] + (story.body ?? [story.summary])).joined(separator: ".\n"))
+        let words = AVSpeechUtterance(string: ([story.title] + text).joined(separator: ".\n"))
         words.voice = Speaker.voice
         voice.speak(words)
         speaking = true
@@ -149,7 +149,7 @@ struct ArticleView: View {
             if let url = story.url {
                 ShareLink(item: url) { icon("square.and.arrow.up") }.accessibilityLabel("Share")
             }
-            action(voice.speaking ? "stop.fill" : "speaker.wave.2.fill", voice.speaking ? "Stop listening" : "Listen") { voice.toggle(story) }
+            action(voice.speaking ? "stop.fill" : "speaker.wave.2.fill", voice.speaking ? "Stop listening" : "Listen") { voice.toggle(story, text: full?.filter { $0.kind != .image }.map(\.text) ?? [story.summary]) }
             action("textformat.size", "Change text size") { withAnimation(.easeOut(duration: 0.15)) { textSize = (textSize + 1) % 4 } }
             action("safari", "Open the original page") { read(story.link) }
         }
