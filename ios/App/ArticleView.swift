@@ -16,7 +16,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? AVAudioSession.sharedInstance().setActive(true)
         let words = AVSpeechUtterance(string: ([story.title] + (story.body ?? [story.summary])).joined(separator: ".\n"))
-        words.voice = AVSpeechSynthesisVoice(language: "en-GB")
+        words.voice = Speaker.voice
         voice.speak(words)
         speaking = true
     }
@@ -76,7 +76,7 @@ struct ArticleView: View {
                         ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, text in
                             Text(text).font(.system(size: bodySize, weight: index == 0 ? .medium : .regular))
                         }
-                        Button("See the original at \(story.source)") { read(story.link) }.frame(minHeight: 44)
+                        Button { read(story.link) } label: { Label("See the original at \(story.source)", systemImage: "arrow.up.right").foregroundColor(Theme.accent).frame(minHeight: 44) }
                     } else {
                         if !story.summary.isEmpty { Text(story.summary).font(.system(size: bodySize + 1, weight: .medium)) }
                         Button { read(story.link) } label: {
@@ -92,6 +92,9 @@ struct ArticleView: View {
                         .buttonStyle(Press())
                     }
                     if !story.others.isEmpty { alsoCovered }
+                    if !follows.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(follows, id: \.self) { FollowChip(area: $0) } } }
+                    }
                 }
                 .foregroundColor(Theme.ink)
                 .lineSpacing(5)
@@ -116,6 +119,10 @@ struct ArticleView: View {
         }
         .sheet(item: $page) { Reader(url: $0.url).ignoresSafeArea() }
         .onDisappear { voice.stop() }
+    }
+
+    private var follows: [String] {
+        (Newsroom.areas + Newsroom.topics).filter { $0.matches(story.searchText) }.prefix(4).map(\.name)
     }
 
     private var details: String {

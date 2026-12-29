@@ -135,10 +135,19 @@ struct SettingsView: View {
     @State private var address = ""
     @State private var message: String?
     @State private var adding = false
+    @State private var word = ""
+    @State private var refused = false
 
     private func pick(_ item: String, _ path: WritableKeyPath<Choices, Set<String>>) -> Binding<Bool> {
         Binding(get: { store.choices[keyPath: path].contains(item) },
                 set: { on in if on { store.choices[keyPath: path].insert(item) } else { store.choices[keyPath: path].remove(item) } })
+    }
+
+    private func addFollow() {
+        let clean = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        let taken = store.choices.interests.contains { $0.name.caseInsensitiveCompare(clean) == .orderedSame }
+        if clean.count > 1, !taken { store.choices.follow.append(clean) }
+        word = ""
     }
 
     private func addMute() {
@@ -150,6 +159,17 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Toggle("Alerts for what I follow", isOn: Binding(get: { store.choices.alerts }, set: { on in Task { refused = !(await store.setAlerts(on)) } }))
+                    if refused { Text("Notifications are off for Notts News. Turn them on in the iPhone's Settings app.").font(.footnote).foregroundColor(.red) }
+                } footer: { Text("Covers your areas, topics and followed words, plus stories several sources are running. iOS decides how often the app can check, so alerts can arrive late.") }
+                Section {
+                    ForEach(store.choices.follow, id: \.self) { Text($0) }.onDelete { store.choices.follow.remove(atOffsets: $0) }
+                    HStack {
+                        TextField("A person, street, team or word", text: $word).onSubmit(addFollow)
+                        Button("Follow", action: addFollow)
+                    }
+                } header: { Text("Following") } footer: { Text("Matching stories go to For you and My news. Swipe a word to remove it.") }
                 Section("My areas") { ForEach(Newsroom.areas) { Toggle($0.name, isOn: pick($0.name, \.areas)) } }
                 Section("More of these") { ForEach(Newsroom.topics) { Toggle($0.name, isOn: pick($0.name, \.topics)) } }
                 Section {
@@ -189,7 +209,7 @@ struct SettingsView: View {
                     ForEach(store.choices.added) { Text($0.name) }.onDelete { store.choices.added.remove(atOffsets: $0) }
                 } header: { Text("Add a source") }
                 Section {
-                    Text("Notts News is an independent, personal news reader. It isn't connected to any of the publishers it links to. Articles open on their own websites.")
+                    Text("Notts News is an independent, personal news reader. It isn't connected to any of the publishers it links to. Weather is from Open-Meteo.")
                         .font(.footnote).foregroundColor(Theme.soft)
                 }
             }

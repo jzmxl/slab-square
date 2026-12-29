@@ -1,20 +1,31 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct NottsNewsApp: App {
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        URLCache.shared = URLCache(memoryCapacity: 40_000_000, diskCapacity: 250_000_000)
+        UNUserNotificationCenter.current().delegate = Alerts.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(store)
                 .tint(Theme.accent)
-                .task { await store.refreshIfOld() }
+                .task {
+                    Alerts.shared.open = { store.arrive($0) }
+                    await store.refreshIfOld()
+                }
                 .onChange(of: phase) { new in
                     if new == .active { Task { await store.refreshIfOld() } }
+                    if new == .background { store.leave() }
                 }
         }
+        .backgroundTask(.appRefresh(Alerts.task)) { await store.backgroundCheck() }
     }
 }
 
@@ -22,6 +33,9 @@ struct RootView: View {
     @EnvironmentObject private var store: Store
     @Namespace private var space
     @State private var tab = Demo.startTab
+    @State private var showMap = false
+    @State private var showWelcome = false
+    @AppStorage("welcomed") private var welcomed = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -43,7 +57,13 @@ struct RootView: View {
             guard let link = SafeLink.fromApp(url) else { return }
             store.arrive(link)
         }
+        .fullScreenCover(isPresented: $showWelcome) {
+            WelcomeView { welcomed = true; showWelcome = false }.environmentObject(store)
+        }
+        .fullScreenCover(isPresented: $showMap) { NavigationStack { MapPage() }.environmentObject(store) }
         .task {
+            showMap = Demo.page == "map"
+            showWelcome = Demo.page == "welcome" || (!Demo.isOn && !welcomed && store.choices.areas.isEmpty)
             if Demo.opensStory, let first = store.stories.first {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 store.open(first, from: "lead")

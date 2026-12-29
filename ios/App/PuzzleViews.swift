@@ -10,30 +10,49 @@ struct PuzzlesView: View {
         solved = (solved.split(separator: ",").suffix(60).map(String.init) + ["\(name)-\(day)"]).joined(separator: ",")
     }
 
+    /// Days in a row with at least one puzzle finished, counting today or yesterday as the latest.
+    private var streak: Int {
+        let days = Set(solved.split(separator: ",").compactMap { Int($0.split(separator: "-").last ?? "") })
+        var at = days.contains(day) ? day : day - 1, count = 0
+        while days.contains(at) { count += 1; at -= 1 }
+        return count
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                row("Number grid", "Fill every row, column and box with 1 to 9", "square.grid.3x3", "sudoku") { SudokuView(day: day) { finish("sudoku") } }
-                row("Word hunt", "Find the Nottingham words in the letters", "text.magnifyingglass", "words") { WordHuntView(day: day) { finish("words") } }
-                row("Mixed-up places", "Unscramble five local place names", "shuffle", "places") { PlacesView(day: day) { finish("places") } }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(streak == 0 ? "Three new ones every day" : streak == 1 ? "1 day in a row. Keep it going." : "\(streak) days in a row")
+                        .font(.headline).foregroundColor(Theme.soft).padding(.horizontal, 8).padding(.bottom, 6)
+                    tile("Number grid", "Fill every row, column and box with 1 to 9", "square.grid.3x3.fill", "sudoku", 0x2438C9, .white) { SudokuView(day: day) { finish("sudoku") } }
+                    tile("Word hunt", "Find the Nottingham words in the letters", "text.magnifyingglass", "words", 0xFFC93C, Theme.hex(0x3B2A00)) { WordHuntView(day: day) { finish("words") } }
+                    tile("Mixed-up places", "Unscramble five local place names", "shuffle", "places", 0xC42A60, .white) { PlacesView(day: day) { finish("places") } }
+                }
+                .padding(12)
             }
-            .scrollContentBackground(.hidden).background(Theme.page)
+            .background(Theme.page.ignoresSafeArea())
             .navigationTitle("Puzzles")
         }
     }
 
-    private func row<Destination: View>(_ title: String, _ detail: String, _ icon: String, _ key: String, @ViewBuilder _ destination: @escaping () -> Destination) -> some View {
+    private func tile<Destination: View>(_ title: String, _ detail: String, _ icon: String, _ key: String, _ fill: UInt32, _ ink: Color,
+                                         @ViewBuilder _ destination: @escaping () -> Destination) -> some View {
         NavigationLink { destination().navigationTitle(title).navigationBarTitleDisplayMode(.inline) } label: {
-            HStack(spacing: 16) {
-                Image(systemName: icon).font(.title2).foregroundColor(Theme.accent).frame(width: 34)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(Theme.headline(.title3))
-                    Text(done(key) ? "Finished today" : detail).font(.subheadline).foregroundColor(done(key) ? Theme.accent : Theme.soft)
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(Theme.headline(.title2))
+                    Text(done(key) ? "Finished today" : detail).font(.subheadline)
                 }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 12)
+                Image(systemName: done(key) ? "checkmark" : icon).font(.system(size: 44, weight: .bold)).opacity(0.9).accessibilityHidden(true)
             }
-            .padding(.vertical, 10)
+            .foregroundColor(ink).padding(24)
+            .frame(maxWidth: .infinity, minHeight: 144)
+            .background { ZStack { Theme.hex(fill); Paving() } }
+            .clipShape(Slab(cut: 26)).contentShape(Slab(cut: 26))
         }
-        .listRowBackground(Theme.card)
+        .buttonStyle(Press())
     }
 }
 

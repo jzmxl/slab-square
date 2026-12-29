@@ -4,31 +4,7 @@ struct HomeView: View {
     @EnvironmentObject private var store: Store
     @State private var showSearch = false
     @State private var showSettings = false
-
-    private struct Part: Identifiable {
-        let id: String
-        let stories: [Story]
-        let all: [Story]
-    }
-
-    /// Each story appears once on the page, in the first part that wants it.
-    private func parts(after used: [Story]) -> [Part] {
-        var seen = Set(used.map(\.id))
-        func take(_ name: String, _ all: [Story], _ count: Int) -> Part {
-            let picked = Array(all.filter { !seen.contains($0.id) }.prefix(count))
-            seen.formUnion(picked.map(\.id))
-            return Part(id: name, stories: picked, all: all)
-        }
-        let news = store.stories
-        return [
-            take("Top stories", Newsroom.top(news), 4),
-            take("My areas", Newsroom.inAreas(news, store.choices.areas), 4),
-            take("Forest", store.forest, 4),
-            take("Food", news.filter { Newsroom.food.matches($0.searchText) }, 4),
-            take("Traffic", news.filter { Newsroom.traffic.matches($0.searchText) }, 4),
-            take("Latest", news, 12)
-        ].filter { !$0.stories.isEmpty }
-    }
+    @State private var showCatchUp = false
 
     var body: some View {
         NavigationStack {
@@ -36,11 +12,15 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     if store.stories.isEmpty { empty } else {
-                        let lead = Array(Newsroom.top(store.stories).prefix(4))
-                        LeadPager(stories: lead)
-                        ForEach(parts(after: lead)) { part in
+                        LeadPager(stories: store.lead)
+                        catchUp
+                        ForEach(store.parts) { part in
                             PartHeader(title: part.id, all: part.all.count > part.stories.count ? part.all : [])
                             Mosaic(stories: part.stories, place: part.id)
+                            if part.id == store.parts.first?.id, !store.pins.isEmpty {
+                                PartHeader(title: "Around Nottingham", all: [])
+                                MapCard()
+                            }
                         }
                         if let updated = store.updated {
                             Text("You're caught up. Updated \(updated.formatted(date: .omitted, time: .shortened)).")
@@ -55,6 +35,33 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showSearch) { SearchView().environmentObject(store) }
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(store) }
+        .fullScreenCover(isPresented: $showCatchUp) { CatchUpView(stories: store.briefing).environmentObject(store).tint(Theme.accent) }
+        .task { if Demo.page == "catchup" { showCatchUp = true } }
+    }
+
+    private var catchUp: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            showCatchUp = true
+        } label: {
+            HStack(spacing: 16) {
+                Image(systemName: "play.fill").font(.title2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Catch up").font(Theme.headline(.title3))
+                    let minutes = Briefing.minutes(store.briefing)
+                    Text("\(store.briefing.count) stories, read to you in about \(minutes == 1 ? "a minute" : "\(minutes) minutes")").font(.subheadline)
+                }
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .foregroundColor(Theme.hex(0x3B2A00)).padding(20).background(Theme.hex(0xFFC93C), in: Slab()).contentShape(Slab())
+        }
+        .buttonStyle(Press()).padding(.horizontal, 12).padding(.top, 18)
+    }
+
+    private var subtitle: String {
+        let day = Date().formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "en_GB")))
+        return store.newCount == 0 ? day : "\(day), \(store.newCount) new"
     }
 
     private var header: some View {
@@ -62,9 +69,14 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Notts News").font(.system(.largeTitle, design: .rounded).weight(.heavy)).foregroundColor(Theme.accent)
                     .accessibilityAddTraits(.isHeader)
-                Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline).foregroundColor(Theme.soft)
+                Text(subtitle).font(.subheadline).foregroundColor(Theme.soft)
             }
-            Spacer()
+            Spacer(minLength: 0)
+            if let weather = store.weather {
+                Label("\(weather.now)°", systemImage: weather.symbol).labelStyle(.titleAndIcon).font(.headline).fixedSize()
+                    .accessibilityLabel("\(weather.words), \(weather.now) degrees. High of \(weather.high), \(weather.rain) percent chance of rain.")
+                    .contextMenu { Text("\(weather.words). High \(weather.high)°, low \(weather.low)°, \(weather.rain)% chance of rain") }
+            }
             Button { showSearch = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }.accessibilityLabel("Search")
             Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel("Settings")
         }
@@ -118,9 +130,7 @@ struct MyNewsView: View {
     @State private var only: String?
     @State private var showSettings = false
 
-    private var chips: [Interest] {
-        Newsroom.areas.filter { store.choices.areas.contains($0.name) } + Newsroom.topics.filter { store.choices.topics.contains($0.name) }
-    }
+    private var chips: [Interest] { store.choices.interests }
 
     private var stories: [Story] {
         let picked = chips.filter { only == nil || $0.name == only }

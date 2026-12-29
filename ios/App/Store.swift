@@ -18,6 +18,36 @@ struct Choices: Codable, Equatable {
     var muted: [String] = []
     var off: Set<String> = []
     var added: [Feed] = []
+    var follow: [String] = []
+    var alerts = false
+
+    init(areas: Set<String> = [], topics: Set<String> = []) {
+        self.areas = areas
+        self.topics = topics
+    }
+
+    /// Settings saved by an older version load with the newer ones left at their defaults.
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        areas = try box.decodeIfPresent(Set<String>.self, forKey: .areas) ?? []
+        topics = try box.decodeIfPresent(Set<String>.self, forKey: .topics) ?? []
+        muted = try box.decodeIfPresent([String].self, forKey: .muted) ?? []
+        off = try box.decodeIfPresent(Set<String>.self, forKey: .off) ?? []
+        added = try box.decodeIfPresent([Feed].self, forKey: .added) ?? []
+        follow = try box.decodeIfPresent([String].self, forKey: .follow) ?? []
+        alerts = try box.decodeIfPresent(Bool.self, forKey: .alerts) ?? false
+    }
+
+    var interests: [Interest] {
+        Newsroom.areas.filter { areas.contains($0.name) } + Newsroom.topics.filter { topics.contains($0.name) }
+            + follow.map { Interest(name: $0, words: [$0]) }
+    }
+}
+
+struct Part: Identifiable {
+    let id: String
+    let stories: [Story]
+    let all: [Story]
 }
 
 enum FeedStatus: Equatable {
@@ -38,6 +68,11 @@ final class Store: ObservableObject {
     @Published var choices = Choices() { didSet { if choices != oldValue { keep(choices, "choices"); arrange() } } }
     @Published var reading: Page?
     @Published var opened: Opened?
+    @Published private(set) var lead: [Story] = []
+    @Published private(set) var parts: [Part] = []
+    @Published private(set) var byArea: [(area: String, stories: [Story])] = []
+    @Published private(set) var weather: Weather?
+    private(set) var lastVisit = Date()
 
     private struct Cache: Codable {
         var raw: [String: [Story]] = [:]
@@ -56,6 +91,8 @@ final class Store: ObservableObject {
         choices = kept("choices") ?? Choices()
         saved = kept("saved") ?? []
         read = kept("read") ?? []
+        weather = kept("weather")
+        lastVisit = kept("visit") ?? Date()
         if let data = try? Data(contentsOf: cacheFile), let old = try? JSONDecoder().decode(Cache.self, from: data) { cache = old }
         arrange()
     }
@@ -69,6 +106,7 @@ final class Store: ObservableObject {
         guard !loading, !Demo.isOn else { return }
         loading = true
         defer { loading = false }
+        async let sky = try? Fetch.data(Weather.address)
         let wanted = feeds.filter { !choices.off.contains($0.url) }
         var worked = false
         await withTaskGroup(of: (Feed, Data?).self) { group in
@@ -89,6 +127,7 @@ final class Store: ObservableObject {
                 }
             }
         }
+        if let found = await sky.flatMap(Weather.read) { weather = found; keep(found, "weather") }
         if worked {
             cache.updated = Date()
             if let data = try? JSONEncoder().encode(cache) { try? data.write(to: cacheFile, options: .atomic) }
@@ -111,6 +150,62 @@ final class Store: ObservableObject {
         let today = Dates.london.startOfDay(for: Date())
         events = choices.off.contains(where: { off in feeds.contains { $0.url == off && $0.kind == .events } }) ? [] : cache.events.filter { $0.end >= today }
         updated = cache.updated
+        layOut()
+    }
+
+    /// Works out the home page once per refresh, so scrolling never has to.
+    private func layOut() {
+        lead = Array(Newsroom.top(stories).prefix(4))
+        byArea = Newsroom.byArea(stories)
+        var seen = Set(lead.map(\.id))
+        // Each story appears once, in the first part that wants it.
+        func take(_ name: String, _ all: [Story], _ count: Int) -> Part {
+            let picked = Array(all.filter { !seen.contains($0.id) }.prefix(count))
+            seen.formUnion(picked.map(\.id))
+            return Part(id: name, stories: picked, all: all)
+        }
+        let interests = choices.interests
+        parts = [
+            take("Top stories", Newsroom.top(stories), 4),
+            take("For you", stories.filter { story in interests.contains { $0.matches(story.searchText) } }, 4),
+            take("Forest", forest, 4),
+            take("Food", stories.filter { Newsroom.food.matches($0.searchText) }, 4),
+            take("Traffic", stories.filter { Newsroom.traffic.matches($0.searchText) }, 4),
+            take("Latest", stories, 12)
+        ].filter { !$0.stories.isEmpty }
+    }
+
+    var briefing: [Story] { Array((lead + (parts.first?.stories ?? [])).prefix(6)) }
+
+    func isNew(_ story: Story) -> Bool { story.date > lastVisit && !read.contains(story.id) }
+    var newCount: Int { stories.filter(isNew).count }
+
+    /// Called as the app closes, so the next visit knows what is new.
+    func leave() {
+        guard !Demo.isOn else { return }
+        lastVisit = Date()
+        keep(lastVisit, "visit")
+        if choices.alerts { Alerts.schedule() }
+    }
+
+    func setAlerts(_ on: Bool) async -> Bool {
+        if on {
+            guard await Alerts.allow() else { return false }
+            Alerts.schedule()
+        } else { Alerts.cancel() }
+        choices.alerts = on
+        return true
+    }
+
+    func backgroundCheck() async {
+        guard choices.alerts else { return }
+        Alerts.schedule()
+        let known = Set((stories + forest).flatMap { [$0.link] + $0.others.map(\.link) })
+        guard !known.isEmpty else { return await refresh() }
+        await refresh()
+        var sent = Set<String>()
+        let all = (stories + forest).filter { sent.insert($0.id).inserted }
+        await Alerts.send(Newsroom.alerts(all, known: known, follow: choices.interests))
     }
 
     func open(_ story: Story, from place: String) {
@@ -178,12 +273,16 @@ final class Store: ObservableObject {
         events = Demo.events
         saved = Array(Demo.stories.prefix(2))
         updated = Date()
+        weather = Weather(now: 7, high: 9, low: 3, rain: 20, code: 2)
+        lastVisit = Date().addingTimeInterval(-3000)
+        layOut()
     }
 }
 
 /// Invented stories and drawn pictures, used only for test pictures of the app.
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
+    static let page = isOn ? UserDefaults.standard.string(forKey: "page") ?? "" : ""
     static let opensStory = isOn && UserDefaults.standard.bool(forKey: "open")
     static let startTab = max(0, min(4, UserDefaults.standard.integer(forKey: "tab")))
 

@@ -47,6 +47,30 @@ enum Pictures {
 
     static func ready(_ link: String) -> UIImage? { memory.object(forKey: link as NSString) }
 
+    private static let found = NSCache<NSString, NSString>()
+
+    /// The feed's picture, or the one the page offers for link previews.
+    static func link(for story: Story) async -> String? {
+        if let image = story.image { return image }
+        guard !Demo.isOn else { return nil }
+        let key = "preview " + story.link
+        if let old = found.object(forKey: key as NSString) as String? ?? UserDefaults.standard.string(forKey: key) { return old.isEmpty ? nil : old }
+        let image = await LinkPreview.find(story.link)
+        if Task.isCancelled { return image }
+        found.setObject((image ?? "") as NSString, forKey: key as NSString)
+        if let image { remember(key, image) }
+        return image
+    }
+
+    /// Keeps the most recent few hundred answers between launches.
+    private static func remember(_ key: String, _ image: String) {
+        var keys = UserDefaults.standard.stringArray(forKey: "previews") ?? []
+        keys.append(key)
+        while keys.count > 400 { UserDefaults.standard.removeObject(forKey: keys.removeFirst()) }
+        UserDefaults.standard.set(keys, forKey: "previews")
+        UserDefaults.standard.set(image, forKey: key)
+    }
+
     static func load(_ link: String) async -> UIImage? {
         if let image = ready(link) { return image }
         if Demo.isOn { return Demo.picture(link) }
@@ -78,9 +102,10 @@ struct Picture: View {
         }
         .clipped()
         .accessibilityHidden(true)
-        .task(id: story.image) {
-            guard let link = story.image else { image = nil; return }
+        .task(id: story.id) {
+            guard let link = await Pictures.link(for: story), !Task.isCancelled else { image = nil; return }
             let loaded = await Pictures.load(link)
+            guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { image = loaded }
         }
     }
@@ -132,6 +157,7 @@ struct StoryTile: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(topic.name).lineLimit(1)
+                if store.isNew(story) { Text("New").fontWeight(.heavy) }
                 Spacer(minLength: 0)
                 if store.isSaved(story) { Image(systemName: "bookmark.fill").accessibilityLabel("Saved") }
                 Text(Age.short(story.date)).accessibilityLabel(Age.long(story.date))

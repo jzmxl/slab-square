@@ -3,6 +3,7 @@ on:
   push: { branches: [main] }
   workflow_dispatch:
 permissions: { contents: write }
+concurrency: { group: build, cancel-in-progress: true }
 jobs:
   build:
     runs-on: macos-26
@@ -21,6 +22,11 @@ jobs:
         run: |
           set -o pipefail
           cd ios && xcodebuild test -project NottsNews.xcodeproj -scheme NottsNews -destination "id=$SIM" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO | tail -80
+      - name: Check live sources
+        continue-on-error: true
+        run: |
+          cd ios && TEST_RUNNER_LIVE=1 xcodebuild test -project NottsNews.xcodeproj -scheme NottsNews -destination "id=$SIM" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO -only-testing:NewsTests/ExtrasTests/testLiveSources | tail -15
+          while read -r line || [ -n "$line" ]; do echo "::notice title=Live::$line"; done < /tmp/live.txt
       - name: Build unsigned app
         run: |
           set -o pipefail
@@ -42,6 +48,11 @@ jobs:
           xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
           xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab 0 -open YES; sleep 9
           xcrun simctl io "$SIM" screenshot out/article.png
+          for p in catchup map welcome; do
+            xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
+            xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab 0 -page $p; sleep 12
+            xcrun simctl io "$SIM" screenshot out/$p.png
+          done
           xcrun simctl ui "$SIM" appearance dark; sleep 2
           xcrun simctl terminate "$SIM" uk.co.jzmxl.slabsquare || true
           xcrun simctl launch "$SIM" uk.co.jzmxl.slabsquare -demo YES -tab 0; sleep 8
@@ -51,4 +62,4 @@ jobs:
         with: { name: build, path: "out/*.*" }
       - name: Publish download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v2.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts News 2.0 (${{ github.run_number }})" --notes "NottsNews.ipa is the app. NottsNews-Widget.ipa adds the Home Screen widget. Both are unsigned, so sign with your own certificate."
+        run: gh release create "v3.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts News 3.0 (${{ github.run_number }})" --notes "NottsNews.ipa is the app. NottsNews-Widget.ipa adds the Home Screen widget. Both are unsigned, so sign with your own certificate."
